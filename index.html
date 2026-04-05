@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Enterprise Vehicle GPS Tracking System</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+  <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
+  <style>
+    :root{--primary:#2563eb;--background:#0f172a;--cards:#1e293b;--text:#e2e8f0;--muted:#94a3b8;--success:#22c55e;--warning:#f59e0b;--danger:#ef4444;--critical:#dc2626;--glass:rgba(15,23,42,.72);--border:rgba(148,163,184,.16);--shadow:0 18px 40px rgba(2,6,23,.45)}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;font-family:"Segoe UI",Tahoma,Geneva,Verdana,sans-serif;background:radial-gradient(circle at top left,rgba(37,99,235,.18),transparent 30%),radial-gradient(circle at bottom right,rgba(14,165,233,.14),transparent 25%),linear-gradient(135deg,#020617 0%,#0f172a 50%,#111827 100%);color:var(--text);overflow:hidden}
+    .dashboard-shell{display:grid;grid-template-columns:320px 1fr;min-height:100vh}
+    .glass{background:linear-gradient(180deg,rgba(30,41,59,.88),rgba(15,23,42,.78));backdrop-filter:blur(16px);border:1px solid var(--border);box-shadow:var(--shadow)}
+    .sidebar{padding:20px 18px;border-right:1px solid rgba(148,163,184,.14);position:relative;overflow-y:auto;background:rgba(2,6,23,.7)}
+    .brand{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+    .brand-badge{width:54px;height:54px;border-radius:18px;background:linear-gradient(145deg,rgba(37,99,235,.95),rgba(14,165,233,.82));display:grid;place-items:center;font-size:1.4rem}
+    .brand h1{margin:0;font-size:1.18rem;font-weight:700;letter-spacing:.04em}
+    .brand p,.muted{margin:0;color:var(--muted);font-size:.86rem}
+    .sidebar-card{border-radius:22px;padding:16px;margin-bottom:16px}
+    .fleet-summary,.stat-grid,.controls-grid,.chart-row{display:grid;gap:12px}
+    .fleet-summary,.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .controls-grid{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:14px}
+    .chart-row{grid-template-columns:1.4fr 1fr;margin-top:12px}
+    .summary-tile,.stat-card,.chart-card,.vehicle-item{border-radius:18px;padding:14px;background:rgba(15,23,42,.54);border:1px solid rgba(148,163,184,.08)}
+    .summary-tile span{display:block;color:var(--muted);font-size:.78rem}
+    .summary-tile strong{font-size:1.25rem}
+    .vehicle-list{display:flex;flex-direction:column;gap:12px;max-height:300px;overflow-y:auto;padding-right:4px}
+    .vehicle-item{cursor:pointer;transition:transform .25s ease,border-color .25s ease,background .25s ease}
+    .vehicle-item:hover,.vehicle-item.active{transform:translateX(3px);border-color:rgba(37,99,235,.6);background:rgba(37,99,235,.14)}
+    .vehicle-item .top-row,.panel-header,.legend-line,.playback-info{display:flex;justify-content:space-between;align-items:center;gap:12px}
+    .status-pill,.pill{border-radius:999px;padding:6px 10px;font-size:.75rem;font-weight:600;letter-spacing:.03em;display:inline-flex;gap:6px;align-items:center}
+    .pill{background:rgba(37,99,235,.16);color:#bfdbfe}
+    .status-on{background:rgba(34,197,94,.16);color:#86efac}
+    .status-off{background:rgba(148,163,184,.18);color:#cbd5e1}
+    .status-alert{background:rgba(239,68,68,.18);color:#fca5a5}
+    .map-pane{position:relative;overflow:hidden}
+    #map{position:absolute;inset:0;z-index:1}
+    .top-alert-stack{position:absolute;z-index:1200;top:20px;left:50%;transform:translateX(-50%);width:min(720px,calc(100% - 30px));display:flex;flex-direction:column;gap:10px;pointer-events:none}
+    .alert-banner{border-radius:18px;padding:12px 18px;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:16px;animation:slideIn .45s ease;box-shadow:0 16px 35px rgba(2,6,23,.36);pointer-events:auto}
+    .alert-red{background:linear-gradient(120deg,rgba(185,28,28,.96),rgba(239,68,68,.92))}.alert-yellow{background:linear-gradient(120deg,rgba(180,83,9,.96),rgba(245,158,11,.92))}.alert-orange{background:linear-gradient(120deg,rgba(194,65,12,.96),rgba(251,146,60,.92))}.alert-critical{background:linear-gradient(120deg,rgba(127,29,29,.98),rgba(220,38,38,.94))}.alert-green{background:linear-gradient(120deg,rgba(21,128,61,.95),rgba(34,197,94,.92))}
+    .floating-panel,.chart-panel,.log-panel,.controls-panel,.mini-panel{position:absolute;z-index:1100;border-radius:24px;padding:18px}
+    .floating-panel{top:92px;right:20px;width:min(390px,calc(100% - 40px))}
+    .chart-panel{left:20px;bottom:20px;width:min(470px,calc(100% - 40px))}
+    .log-panel{right:20px;bottom:20px;width:min(380px,calc(100% - 40px));max-height:320px;display:flex;flex-direction:column}
+    .controls-panel{left:20px;top:92px;width:min(430px,calc(100% - 40px))}
+    .mini-panel{left:50%;transform:translateX(-50%);bottom:20px;width:min(340px,calc(100% - 40px));padding:14px 16px;text-align:center;display:none}
+    .stat-card .label{display:flex;justify-content:space-between;gap:8px;font-size:.82rem;color:var(--muted);margin-bottom:8px}
+    .stat-card strong{font-size:1.3rem;display:block}
+    .progress{height:9px;border-radius:999px;background:rgba(148,163,184,.16)}
+    .control-btn{border:none;border-radius:16px;padding:12px 10px;color:var(--text);background:linear-gradient(145deg,rgba(30,41,59,.95),rgba(15,23,42,.9));border:1px solid rgba(148,163,184,.12);transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease;font-size:.85rem;min-height:70px}
+    .control-btn:hover{transform:translateY(-2px);border-color:rgba(37,99,235,.6);box-shadow:0 10px 24px rgba(2,6,23,.34)}
+    .control-btn i{display:block;margin-bottom:8px;color:#93c5fd;font-size:1rem}
+    .control-btn.danger i,.control-btn.danger{color:#fecaca;border-color:rgba(239,68,68,.24)}
+    .chart-card{background:rgba(15,23,42,.48)}
+    .log-list{overflow-y:auto;padding-right:6px}
+    .log-item{display:grid;grid-template-columns:34px 1fr;gap:12px;padding:10px 0;border-bottom:1px solid rgba(148,163,184,.08)}
+    .log-item:last-child{border-bottom:none}
+    .log-icon{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;background:rgba(37,99,235,.18);color:#93c5fd}
+    .coords{font-family:Consolas,"Courier New",monospace;font-size:.88rem;color:#bfdbfe}
+    .legend-line{margin-top:12px;color:var(--muted);font-size:.82rem}
+    .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#0f172a;color:#e2e8f0}
+    .leaflet-control-zoom a{background:#0f172a;color:#e2e8f0;border-bottom-color:rgba(148,163,184,.2)}
+    .custom-marker{width:18px;height:18px;border-radius:50%;background:linear-gradient(145deg,#60a5fa,#2563eb);border:3px solid rgba(255,255,255,.9);box-shadow:0 0 0 10px rgba(37,99,235,.18)}
+    .playback-info{font-size:.86rem;color:var(--muted);margin-top:10px}
+    @keyframes slideIn{from{opacity:0;transform:translateY(-20px)}to{opacity:1;transform:translateY(0)}}
+    @media (max-width:1200px){.dashboard-shell{grid-template-columns:280px 1fr}.controls-panel,.floating-panel{width:min(360px,calc(100% - 30px))}}
+    @media (max-width:992px){body{overflow:auto}.dashboard-shell{grid-template-columns:1fr}.sidebar{max-height:42vh}.map-pane{min-height:1200px}.controls-panel{top:24px}.floating-panel{top:360px}.chart-panel{bottom:360px}.log-panel{bottom:24px}}
+    @media (max-width:768px){.controls-grid,.stat-grid,.fleet-summary,.chart-row{grid-template-columns:1fr}.controls-panel,.floating-panel,.chart-panel,.log-panel,.mini-panel{position:absolute;left:12px;right:12px;width:auto;transform:none}.floating-panel{top:485px}.chart-panel{bottom:390px}}
+  </style>
+</head>
+<body>
+  <div class="dashboard-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-badge"><i class="fa-solid fa-satellite-dish"></i></div>
+        <div><h1>FleetSphere GPS</h1><p>ESP32 + GSM + IoT enterprise simulator</p></div>
+      </div>
+      <div class="sidebar-card glass">
+        <div class="panel-header">
+          <div><h2 class="h6 mb-1">Command Center</h2><p class="muted">Ahilyanagar fleet telemetry</p></div>
+          <span class="pill" id="systemClock">--:--:--</span>
+        </div>
+        <div class="fleet-summary mt-3">
+          <div class="summary-tile"><span>Fleet Size</span><strong id="fleetCount">0</strong></div>
+          <div class="summary-tile"><span>Vehicles Moving</span><strong id="movingCount">0</strong></div>
+          <div class="summary-tile"><span>Active Alerts</span><strong id="alertCount">0</strong></div>
+          <div class="summary-tile"><span>Total Distance</span><strong id="fleetDistance">0 km</strong></div>
+        </div>
+      </div>
+      <div class="sidebar-card glass">
+        <div class="panel-header mb-3">
+          <div><h2 class="h6 mb-1">Fleet Vehicles</h2><p class="muted">Select active vehicle view</p></div>
+          <span class="pill">Fleet</span>
+        </div>
+        <div class="vehicle-list" id="vehicleList"></div>
+      </div>
+      <div class="sidebar-card glass">
+        <div class="panel-header">
+          <div><h2 class="h6 mb-1">Simulation Pipeline</h2><p class="muted">NEO-6M -> ESP32 -> SIM800L -> Cloud</p></div>
+          <i class="fa-solid fa-microchip text-info"></i>
+        </div>
+        <div class="legend-line"><span>GPS Packet Status</span><span id="gpsStatusText">Stable</span></div>
+        <div class="legend-line"><span>Last Cloud Sync</span><span id="lastSyncText">--</span></div>
+        <div class="legend-line"><span>Auto Follow</span><span id="followStatusText">Enabled</span></div>
+      </div>
+    </aside>
+    <main class="map-pane">
+      <div id="map"></div>
+      <div class="top-alert-stack" id="alertStack"></div>
+      <section class="controls-panel glass">
+        <div class="panel-header">
+          <div><h2 class="h5 mb-1">Operational Controls</h2><p class="muted">Remote commands and safety actions</p></div>
+          <span class="pill" id="simStatusPill">Simulation Active</span>
+        </div>
+        <div class="controls-grid">
+          <button class="control-btn" data-action="toggleEngine"><i class="fa-solid fa-power-off"></i>Engine Toggle</button>
+          <button class="control-btn danger" data-action="panic"><i class="fa-solid fa-triangle-exclamation"></i>Panic Button</button>
+          <button class="control-btn" data-action="toggleGeofence"><i class="fa-solid fa-draw-polygon"></i>Geofence</button>
+          <button class="control-btn" data-action="playback"><i class="fa-solid fa-route"></i>Route Playback</button>
+          <button class="control-btn" data-action="exportCsv"><i class="fa-solid fa-file-csv"></i>Export CSV</button>
+          <button class="control-btn" data-action="printReport"><i class="fa-solid fa-print"></i>Print Report</button>
+          <button class="control-btn" data-action="shareLocation"><i class="fa-solid fa-share-nodes"></i>Share Location</button>
+          <button class="control-btn" data-action="driverLogin"><i class="fa-solid fa-id-card"></i>Driver Login</button>
+          <button class="control-btn" data-action="resetOdometer"><i class="fa-solid fa-gauge-high"></i>Reset Odometer</button>
+          <button class="control-btn" data-action="toggleMaintenance"><i class="fa-solid fa-screwdriver-wrench"></i>Maintenance</button>
+          <button class="control-btn" data-action="clearAlerts"><i class="fa-solid fa-broom"></i>Clear Alerts</button>
+          <button class="control-btn" data-action="toggleVoice"><i class="fa-solid fa-volume-high"></i>Voice Alert</button>
+          <button class="control-btn danger" data-action="emergencyStop"><i class="fa-solid fa-hand"></i>Emergency Stop</button>
+          <button class="control-btn" data-action="toggleFollow"><i class="fa-solid fa-crosshairs"></i>Auto Follow</button>
+          <button class="control-btn" data-action="toggleGps"><i class="fa-solid fa-satellite"></i>GPS Signal</button>
+        </div>
+        <div class="playback-info"><span id="playbackStatus">Playback idle</span><span id="voiceStatus">Voice alerts OFF</span></div>
+      </section>
+      <section class="floating-panel glass">
+        <div class="panel-header">
+          <div><h2 class="h5 mb-1" id="vehicleTitle">MH16-AHILYA-01</h2><p class="muted" id="driverName">Driver: Awaiting login</p></div>
+          <span class="status-pill status-on" id="engineStatusBadge"><i class="fa-solid fa-circle"></i>Engine ON</span>
+        </div>
+        <div class="stat-grid mt-3">
+          <div class="stat-card"><div class="label"><span>Speed</span><span id="speedLabel">0 km/h</span></div><strong id="speedValue">0</strong><div class="progress"><div class="progress-bar bg-primary" id="speedBar" style="width:0%"></div></div></div>
+          <div class="stat-card"><div class="label"><span>Battery</span><span id="batteryLabel">100%</span></div><strong id="batteryValue">100%</strong><div class="progress"><div class="progress-bar bg-success" id="batteryBar" style="width:100%"></div></div></div>
+          <div class="stat-card"><div class="label"><span>Fuel</span><span id="fuelLabel">100%</span></div><strong id="fuelValue">100%</strong><div class="progress"><div class="progress-bar bg-warning" id="fuelBar" style="width:100%"></div></div></div>
+          <div class="stat-card"><div class="label"><span>Satellites</span><span id="satelliteLabel">8</span></div><strong id="satelliteValue">8</strong><div class="progress"><div class="progress-bar bg-info" id="satelliteBar" style="width:67%"></div></div></div>
+        </div>
+        <div class="legend-line"><span>Coordinates</span><span class="coords" id="coordText">19.0948, 74.7480</span></div>
+        <div class="legend-line"><span>Heading</span><span id="headingText">0 deg</span></div>
+        <div class="legend-line"><span>Odometer</span><span id="distanceText">0.0 km</span></div>
+        <div class="legend-line"><span>Geofence</span><span id="geofenceText">Armed</span></div>
+        <div class="legend-line"><span>Last Update</span><span id="updateText">--</span></div>
+      </section>
+      <section class="chart-panel glass">
+        <div class="panel-header">
+          <div><h2 class="h5 mb-1">Analytics</h2><p class="muted">Real-time telemetry and fleet trends</p></div>
+          <span class="pill">Chart.js</span>
+        </div>
+        <div class="chart-card mt-3"><canvas id="speedChart" height="130"></canvas></div>
+        <div class="chart-row">
+          <div class="chart-card"><canvas id="distanceChart" height="180"></canvas></div>
+          <div class="chart-card"><canvas id="batteryChart" height="180"></canvas></div>
+        </div>
+      </section>
+      <section class="log-panel glass">
+        <div class="panel-header">
+          <div><h2 class="h5 mb-1">Activity Log</h2><p class="muted">Last 50+ events with timestamps</p></div>
+          <span class="pill" id="logCount">0 entries</span>
+        </div>
+        <div class="log-list mt-3" id="activityLog"></div>
+      </section>
+      <section class="mini-panel glass" id="playbackPanel">
+        <div class="panel-header">
+          <div><h2 class="h6 mb-1">Route Playback</h2><p class="muted">Animating stored route history</p></div>
+          <button class="btn btn-sm btn-outline-light" id="stopPlaybackBtn">Stop</button>
+        </div>
+        <div class="legend-line mt-2"><span>Current Frame</span><span id="playbackFrame">0 / 0</span></div>
+      </section>
+    </main>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script>
+    (() => {
+      "use strict";
+      const STORAGE_KEY = "fleetSphereGpsV1";
+      const UPDATE_INTERVAL = 3000;
+      const MAX_ROUTE_POINTS = 80;
+      const MAX_LOG_ENTRIES = 140;
+      const OVERSPEED_LIMIT = 80;
+      const MAINTENANCE_INTERVAL = 150;
+      const BASE_COORDS = { lat: 19.0948, lng: 74.7480 };
+      const GEOFENCE_RADIUS = 1.2;
+      const icons = { info:"fa-circle-info", movement:"fa-location-arrow", speed:"fa-gauge-high", geofence:"fa-draw-polygon", battery:"fa-battery-half", fuel:"fa-gas-pump", maintenance:"fa-screwdriver-wrench", panic:"fa-triangle-exclamation", engine:"fa-power-off", user:"fa-id-card", gps:"fa-satellite", braking:"fa-car-burst" };
+      const vehicleTemplates = [
+        { id:"MH16-AHILYA-01", driverName:"", label:"Primary Logistic Unit", latOffset:0, lngOffset:0, color:"#2563eb" },
+        { id:"MH16-AHILYA-02", driverName:"S. Jadhav", label:"Service Response Van", latOffset:0.0082, lngOffset:-0.012, color:"#22c55e" },
+        { id:"MH16-AHILYA-03", driverName:"P. Kale", label:"Distribution Carrier", latOffset:-0.0105, lngOffset:0.0093, color:"#f59e0b" }
+      ];
+      const state = { fleet:[], activeVehicleId:vehicleTemplates[0].id, alerts:[], followVehicle:true, voiceAlerts:false, playback:{ running:false, points:[], index:0, polyline:null, marker:null, timer:null }, map:null, markers:new Map(), routeLines:new Map(), geofenceCircle:null, charts:{}, simulationTimer:null, lastServerSync:null };
+      const elements = {
+        systemClock:document.getElementById("systemClock"), fleetCount:document.getElementById("fleetCount"), movingCount:document.getElementById("movingCount"), alertCount:document.getElementById("alertCount"), fleetDistance:document.getElementById("fleetDistance"),
+        vehicleList:document.getElementById("vehicleList"), alertStack:document.getElementById("alertStack"), gpsStatusText:document.getElementById("gpsStatusText"), lastSyncText:document.getElementById("lastSyncText"), followStatusText:document.getElementById("followStatusText"),
+        simStatusPill:document.getElementById("simStatusPill"), playbackStatus:document.getElementById("playbackStatus"), voiceStatus:document.getElementById("voiceStatus"), vehicleTitle:document.getElementById("vehicleTitle"), driverName:document.getElementById("driverName"),
+        engineStatusBadge:document.getElementById("engineStatusBadge"), speedLabel:document.getElementById("speedLabel"), speedValue:document.getElementById("speedValue"), speedBar:document.getElementById("speedBar"), batteryLabel:document.getElementById("batteryLabel"),
+        batteryValue:document.getElementById("batteryValue"), batteryBar:document.getElementById("batteryBar"), fuelLabel:document.getElementById("fuelLabel"), fuelValue:document.getElementById("fuelValue"), fuelBar:document.getElementById("fuelBar"),
+        satelliteLabel:document.getElementById("satelliteLabel"), satelliteValue:document.getElementById("satelliteValue"), satelliteBar:document.getElementById("satelliteBar"), coordText:document.getElementById("coordText"), headingText:document.getElementById("headingText"),
+        distanceText:document.getElementById("distanceText"), geofenceText:document.getElementById("geofenceText"), updateText:document.getElementById("updateText"), activityLog:document.getElementById("activityLog"), logCount:document.getElementById("logCount"),
+        playbackPanel:document.getElementById("playbackPanel"), playbackFrame:document.getElementById("playbackFrame"), stopPlaybackBtn:document.getElementById("stopPlaybackBtn")
+      };
+      const fakeApi = {
+        async load(){ await delay(60); const raw = localStorage.getItem(STORAGE_KEY); if(raw){ return JSON.parse(raw); } const initial = buildInitialState(); localStorage.setItem(STORAGE_KEY, JSON.stringify(initial)); return initial; },
+        async save(data){ await delay(40); localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); return true; }
+      };
+      document.addEventListener("DOMContentLoaded", init);
+      async function init(){ bindControls(); initializeClock(); initializeMap(); initializeCharts(); hydrateState(await fakeApi.load()); renderAll(); startSimulation(); }
+      function buildInitialState(){
+        const logsSeed = createSeedLogs();
+        return { activeVehicleId:vehicleTemplates[0].id, followVehicle:true, voiceAlerts:false, lastServerSync:new Date().toISOString(), fleet:vehicleTemplates.map((template,index)=>{
+          const lat = BASE_COORDS.lat + template.latOffset, lng = BASE_COORDS.lng + template.lngOffset, history = [];
+          for(let i=0;i<60;i+=1){ history.push({ lat:lat + (Math.random()-.5)*.004, lng:lng + (Math.random()-.5)*.004, speed:Math.round(18 + Math.random()*32), heading:Math.round(Math.random()*360), timestamp:new Date(Date.now() - (60-i)*UPDATE_INTERVAL).toISOString() }); }
+          return { id:template.id, label:template.label, driverName:template.driverName, color:template.color, lat, lng, heading:Math.round(Math.random()*360), speed:index===0?42:Math.round(20 + Math.random()*38), battery:92 - index*7, fuel:88 - index*10, satellites:9 + index, engineOn:true, panicActive:false, geofenceEnabled:true, gpsSignal:true, insideGeofence:true, distanceKm:72 + index*18, serviceDueKm:MAINTENANCE_INTERVAL, maintenanceMode:false, harshEvent:"Normal", routeHistory:history.slice(-MAX_ROUTE_POINTS), logs:logsSeed.map((entry,offset)=>({ ...entry, id:`${template.id}-seed-${offset}`, timestamp:new Date(Date.now() - offset*900000).toISOString() })), speedSeries:history.slice(-20).map((p)=>p.speed), distanceWeek:Array.from({length:7},()=>Number((10 + Math.random()*18).toFixed(1))), lastUpdate:new Date().toISOString(), lastMaintenanceDistance:0 };
+        }) };
+      }
+      function createSeedLogs(){
+        const messages = [["info","System boot sequence completed"],["gps","GPS module synchronized with NEO-6M ephemeris"],["movement","Initial coordinate lock received from Ahilyanagar"],["engine","Engine ignition relay confirmed"],["speed","Normal fleet speed profile active"],["fuel","Fuel sensor calibration within tolerance"],["battery","Battery voltage stable across CAN bus"],["geofence","Virtual depot geofence armed"],["maintenance","Preventive maintenance schedule generated"],["info","Cloud dashboard heartbeat acknowledged"],["movement","Route history cache restored from local storage"],["gps","Satellite visibility improved after sky scan"],["user","Driver identity record synced"],["movement","Telemetry uplink latency within SLA"],["maintenance","Odometer analytics refreshed"],["speed","Cruise band alert thresholds verified"],["fuel","Fuel trend model recalculated"],["battery","Battery discharge simulation enabled"],["geofence","Delivery perimeter reference updated"],["info","Server replica checkpoint saved"],["movement","Direction-of-travel vector refreshed"],["gps","GPS and GSM packet timestamps aligned"],["engine","Remote immobilizer handshake available"],["speed","Harsh event detector warmed up"],["maintenance","Distance-to-service counter healthy"],["movement","Trip archive indexed for playback"],["fuel","Fuel reserve threshold under watch"],["battery","Solar top-off simulation disabled"],["gps","GNSS confidence at enterprise threshold"],["info","Activity archive rotating normally"],["movement","Map projection cache primed"],["user","Dispatch seat assignment unchanged"],["speed","Over-speed sentinel listening"],["geofence","Exit and entry notifications armed"],["maintenance","Diagnostic reminder queue synced"],["engine","Ignition state mirrored to dashboard"],["gps","SIM800L backhaul link ready"],["info","Historical fleet metrics loaded"],["movement","Route polyline rendered successfully"],["battery","Power profile uploaded"],["fuel","Fuel drift compensation active"],["speed","Speed smoothing filter calibrated"],["maintenance","Tire rotation counter reset baseline stored"],["movement","Idle duration analyzer active"],["gps","Confidence ring updated for dashboard"],["engine","Engine runtime monitor active"],["info","Emergency workflow verified"],["geofence","Warehouse geofence linked to alert engine"],["movement","Replay buffer filled with 60 points"],["speed","Last known speed packets retained"],["maintenance","Remaining service interval computed"],["info","Enterprise UI assets loaded"],["gps","Satellite distribution normal"],["engine","Remote restart command queued"],["movement","Journey analytics snapshot completed"]];
+        return messages.map(([type,message],index)=>({ id:`seed-${index}`, type, message }));
+      }
+      function hydrateState(data){ state.fleet=data.fleet; state.activeVehicleId=data.activeVehicleId||state.activeVehicleId; state.followVehicle=data.followVehicle!==false; state.voiceAlerts=Boolean(data.voiceAlerts); state.lastServerSync=data.lastServerSync; }
+      function bindControls(){ document.querySelectorAll("[data-action]").forEach((button)=>button.addEventListener("click",()=>handleAction(button.dataset.action))); elements.stopPlaybackBtn.addEventListener("click", stopPlayback); }
+      function initializeClock(){ updateClock(); setInterval(updateClock,1000); }
+      function updateClock(){ elements.systemClock.textContent = new Date().toLocaleTimeString("en-IN"); }
+      function initializeMap(){ state.map = L.map("map",{ zoomControl:true, attributionControl:true }).setView([BASE_COORDS.lat, BASE_COORDS.lng], 14); L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{ maxZoom:19, attribution:"&copy; OpenStreetMap contributors" }).addTo(state.map); state.geofenceCircle = L.circle([BASE_COORDS.lat, BASE_COORDS.lng],{ radius:GEOFENCE_RADIUS*1000, color:"#f59e0b", fillColor:"#f59e0b", fillOpacity:.08, weight:2, dashArray:"8 8" }).addTo(state.map); }
+      function initializeCharts(){
+        Chart.defaults.color="#cbd5e1"; Chart.defaults.borderColor="rgba(148,163,184,.12)"; Chart.defaults.font.family="'Segoe UI', sans-serif";
+        state.charts.speed = new Chart(document.getElementById("speedChart"), { type:"line", data:{ labels:[], datasets:[{ label:"Speed (km/h)", data:[], borderColor:"#60a5fa", backgroundColor:"rgba(37,99,235,.22)", tension:.34, fill:true, pointRadius:2.6, pointBackgroundColor:"#bfdbfe" }] }, options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ display:false } }, scales:{ y:{ suggestedMin:0, suggestedMax:120 } } } });
+        state.charts.distance = new Chart(document.getElementById("distanceChart"), { type:"bar", data:{ labels:["Mon","Tue","Wed","Thu","Fri","Sat","Sun"], datasets:[{ label:"Distance (km)", data:[], backgroundColor:["#1d4ed8","#2563eb","#3b82f6","#60a5fa","#38bdf8","#0ea5e9","#0284c7"], borderRadius:8 }] }, options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ display:false } } } });
+        state.charts.battery = new Chart(document.getElementById("batteryChart"), { type:"doughnut", data:{ labels:["Battery","Reserve"], datasets:[{ data:[100,0], backgroundColor:["#22c55e","rgba(148,163,184,.18)"], borderWidth:0 }] }, options:{ responsive:true, maintainAspectRatio:false, cutout:"72%", plugins:{ legend:{ position:"bottom" } } } });
+      }
+      function startSimulation(){ if(state.simulationTimer){ clearInterval(state.simulationTimer); } state.simulationTimer = setInterval(runSimulationCycle, UPDATE_INTERVAL); }
+      async function runSimulationCycle(){ for(const vehicle of state.fleet){ simulateVehicleStep(vehicle); } await persistState(); renderAll(); }
+      function simulateVehicleStep(vehicle){
+        const previousSpeed = vehicle.speed; const now = new Date().toISOString();
+        if(!vehicle.gpsSignal){ vehicle.satellites = 0; vehicle.lastUpdate = now; maybeAddAlert("gps","orange",`${vehicle.id}: GPS signal lost. SIM800L retries in progress.`); appendVehicleLog(vehicle,"gps","GPS lock lost, dashboard running on stale coordinates."); return; }
+        vehicle.satellites = randomInt(8,12); vehicle.heading = normalizeHeading(vehicle.heading + randomInt(-35,35));
+        if(vehicle.engineOn){
+          vehicle.speed = clamp(vehicle.speed + randomInt(-16,18), 0, 120);
+          const distanceThisTick = vehicle.speed * (UPDATE_INTERVAL / 3600000);
+          const movement = computeNextPosition(vehicle.lat, vehicle.lng, vehicle.heading, distanceThisTick);
+          vehicle.lat = movement.lat; vehicle.lng = movement.lng;
+          vehicle.distanceKm = Number((vehicle.distanceKm + distanceThisTick).toFixed(2));
+          vehicle.battery = clamp(Number((vehicle.battery - .18 - vehicle.speed*.002).toFixed(1)), 8, 100);
+          vehicle.fuel = clamp(Number((vehicle.fuel - .12 - vehicle.speed*.0025).toFixed(1)), 5, 100);
+        } else { vehicle.speed = 0; vehicle.battery = clamp(Number((vehicle.battery - .04).toFixed(1)), 8, 100); }
+        const point = { lat:Number(vehicle.lat.toFixed(6)), lng:Number(vehicle.lng.toFixed(6)), speed:vehicle.speed, heading:vehicle.heading, timestamp:now };
+        vehicle.routeHistory.push(point); vehicle.routeHistory = vehicle.routeHistory.slice(-MAX_ROUTE_POINTS);
+        vehicle.speedSeries.push(vehicle.speed); vehicle.speedSeries = vehicle.speedSeries.slice(-20);
+        updateWeeklyDistance(vehicle); evaluateEvents(vehicle, previousSpeed); vehicle.lastUpdate = now;
+      }
+      function evaluateEvents(vehicle, previousSpeed){
+        const geofenceDistance = haversineKm(vehicle.lat, vehicle.lng, BASE_COORDS.lat, BASE_COORDS.lng), isInside = geofenceDistance <= GEOFENCE_RADIUS;
+        if(vehicle.geofenceEnabled && vehicle.insideGeofence !== isInside){ vehicle.insideGeofence = isInside; const mode = isInside ? "entered" : "exited"; maybeAddAlert("geofence","yellow",`${vehicle.id}: Vehicle ${mode} geofence perimeter.`); appendVehicleLog(vehicle,"geofence",`Vehicle ${mode} the ${GEOFENCE_RADIUS.toFixed(1)} km geofence.`); }
+        if(!vehicle.geofenceEnabled){ vehicle.insideGeofence = true; }
+        if(vehicle.speed > OVERSPEED_LIMIT){ maybeAddAlert("overspeed","red",`${vehicle.id}: Overspeed detected at ${vehicle.speed} km/h.`); appendVehicleLog(vehicle,"speed",`Overspeed threshold breached at ${vehicle.speed} km/h.`); }
+        const speedDelta = vehicle.speed - previousSpeed;
+        if(speedDelta >= 18){ vehicle.harshEvent = "Harsh Acceleration"; appendVehicleLog(vehicle,"braking",`Harsh acceleration detected: +${speedDelta} km/h in 3 sec.`); }
+        else if(speedDelta <= -18){ vehicle.harshEvent = "Harsh Braking"; appendVehicleLog(vehicle,"braking",`Harsh braking detected: ${speedDelta} km/h in 3 sec.`); }
+        else { vehicle.harshEvent = "Normal"; }
+        if(vehicle.distanceKm - vehicle.lastMaintenanceDistance >= vehicle.serviceDueKm && !vehicle.maintenanceMode){ vehicle.maintenanceMode = true; maybeAddAlert("maintenance","yellow",`${vehicle.id}: Maintenance due after ${vehicle.distanceKm.toFixed(1)} km.`); appendVehicleLog(vehicle,"maintenance","Maintenance mode activated by service distance threshold."); }
+        if(vehicle.battery <= 20){ maybeAddAlert("battery","orange",`${vehicle.id}: Battery reserve low at ${vehicle.battery.toFixed(1)}%.`); appendVehicleLog(vehicle,"battery",`Battery reserve warning at ${vehicle.battery.toFixed(1)}%.`); }
+        if(vehicle.fuel <= 15){ maybeAddAlert("fuel","orange",`${vehicle.id}: Fuel level critical at ${vehicle.fuel.toFixed(1)}%.`); appendVehicleLog(vehicle,"fuel",`Fuel level critical at ${vehicle.fuel.toFixed(1)}%.`); }
+      }
+      function updateWeeklyDistance(vehicle){ const day = new Date().getDay(), index = day===0 ? 6 : day-1; vehicle.distanceWeek[index] = Number((vehicle.distanceWeek[index] + vehicle.speed*.00083).toFixed(1)); }
+      function renderAll(){ renderSidebar(); renderActiveVehiclePanel(); renderMap(); renderAlerts(); renderActivityLog(); renderCharts(); renderMeta(); }
+      function renderSidebar(){
+        const fleetDistance = state.fleet.reduce((sum,vehicle)=>sum + vehicle.distanceKm,0), movingCount = state.fleet.filter((vehicle)=>vehicle.speed>0 && vehicle.engineOn).length;
+        elements.fleetCount.textContent = String(state.fleet.length); elements.movingCount.textContent = String(movingCount); elements.alertCount.textContent = String(state.alerts.length); elements.fleetDistance.textContent = `${fleetDistance.toFixed(1)} km`;
+        elements.vehicleList.innerHTML = state.fleet.map((vehicle)=>`
+          <div class="vehicle-item ${vehicle.id===state.activeVehicleId?"active":""}" data-vehicle-id="${vehicle.id}">
+            <div class="top-row"><div><strong>${vehicle.id}</strong><div class="muted">${vehicle.label}</div></div><span class="status-pill ${vehicle.engineOn?(vehicle.speed>OVERSPEED_LIMIT?"status-alert":"status-on"):"status-off"}"><i class="fa-solid fa-circle"></i>${vehicle.engineOn?(vehicle.speed>0?"Moving":"Idle"):"Stopped"}</span></div>
+            <div class="legend-line"><span>Speed</span><span>${vehicle.speed} km/h</span></div>
+            <div class="legend-line"><span>Battery / Fuel</span><span>${vehicle.battery.toFixed(0)}% / ${vehicle.fuel.toFixed(0)}%</span></div>
+          </div>`).join("");
+        elements.vehicleList.querySelectorAll("[data-vehicle-id]").forEach((item)=>item.addEventListener("click",()=>{ state.activeVehicleId = item.dataset.vehicleId; persistState(); renderAll(); }));
+      }
+      function renderActiveVehiclePanel(){
+        const vehicle = getActiveVehicle();
+        elements.vehicleTitle.textContent = vehicle.id; elements.driverName.textContent = `Driver: ${vehicle.driverName || "Awaiting login"}`;
+        elements.engineStatusBadge.className = `status-pill ${vehicle.engineOn?(vehicle.speed>OVERSPEED_LIMIT?"status-alert":"status-on"):"status-off"}`;
+        elements.engineStatusBadge.innerHTML = `<i class="fa-solid fa-circle"></i>${vehicle.engineOn?"Engine ON":"Engine OFF"}`;
+        elements.speedLabel.textContent = `${vehicle.speed} km/h`; elements.speedValue.textContent = vehicle.speed; elements.speedBar.style.width = `${vehicle.speed/120*100}%`;
+        elements.batteryLabel.textContent = `${vehicle.battery.toFixed(1)}%`; elements.batteryValue.textContent = `${vehicle.battery.toFixed(1)}%`; elements.batteryBar.style.width = `${vehicle.battery}%`;
+        elements.fuelLabel.textContent = `${vehicle.fuel.toFixed(1)}%`; elements.fuelValue.textContent = `${vehicle.fuel.toFixed(1)}%`; elements.fuelBar.style.width = `${vehicle.fuel}%`;
+        elements.satelliteLabel.textContent = String(vehicle.satellites); elements.satelliteValue.textContent = String(vehicle.satellites); elements.satelliteBar.style.width = `${vehicle.satellites/12*100}%`;
+        elements.coordText.textContent = `${vehicle.lat.toFixed(6)}, ${vehicle.lng.toFixed(6)}`; elements.headingText.textContent = `${vehicle.heading} deg`; elements.distanceText.textContent = `${vehicle.distanceKm.toFixed(1)} km`; elements.geofenceText.textContent = vehicle.geofenceEnabled ? (vehicle.insideGeofence ? "Inside boundary" : "Outside boundary") : "Disabled"; elements.updateText.textContent = formatTime(vehicle.lastUpdate);
+      }
+      function renderMap(){
+        const activeVehicle = getActiveVehicle();
+        state.fleet.forEach((vehicle)=>{
+          let marker = state.markers.get(vehicle.id);
+          if(!marker){ marker = L.marker([vehicle.lat,vehicle.lng],{ icon:L.divIcon({ className:"", html:`<div class="custom-marker" style="background:linear-gradient(145deg,${vehicle.color||"#2563eb"},#60a5fa);"></div>`, iconSize:[18,18] }) }).addTo(state.map); marker.bindPopup(`<strong>${vehicle.id}</strong><br>${vehicle.label}`); state.markers.set(vehicle.id, marker); }
+          marker.setLatLng([vehicle.lat, vehicle.lng]);
+          let routeLine = state.routeLines.get(vehicle.id), routeCoords = vehicle.routeHistory.map((point)=>[point.lat, point.lng]);
+          if(!routeLine){ routeLine = L.polyline(routeCoords,{ color:vehicle.id===state.activeVehicleId?"#60a5fa":vehicle.color||"#64748b", weight:vehicle.id===state.activeVehicleId?4:2, opacity:vehicle.id===state.activeVehicleId?.95:.5 }).addTo(state.map); state.routeLines.set(vehicle.id, routeLine); }
+          else { routeLine.setLatLngs(routeCoords); routeLine.setStyle({ color:vehicle.id===state.activeVehicleId?"#60a5fa":vehicle.color||"#64748b", weight:vehicle.id===state.activeVehicleId?4:2, opacity:vehicle.id===state.activeVehicleId?.95:.5 }); }
+        });
+        state.geofenceCircle.setStyle({ opacity:activeVehicle.geofenceEnabled?1:.18, fillOpacity:activeVehicle.geofenceEnabled?.08:.02 });
+        if(state.followVehicle && !state.playback.running){ state.map.panTo([activeVehicle.lat,activeVehicle.lng], { animate:true, duration:.8 }); }
+      }
+      function renderAlerts(){ elements.alertStack.innerHTML = state.alerts.slice(0,4).map((alert)=>`<div class="alert-banner alert-${alert.color}"><div><i class="fa-solid ${alert.icon} me-2"></i>${alert.message}</div><small>${formatTime(alert.timestamp)}</small></div>`).join(""); }
+      function renderActivityLog(){ const vehicle = getActiveVehicle(), logs = vehicle.logs.slice(0,60); elements.logCount.textContent = `${vehicle.logs.length} entries`; elements.activityLog.innerHTML = logs.map((log)=>`<div class="log-item"><div class="log-icon"><i class="fa-solid ${icons[log.type]||icons.info}"></i></div><div><div class="d-flex justify-content-between gap-2"><strong>${capitalize(log.type)}</strong><small class="text-secondary">${formatTime(log.timestamp)}</small></div><div class="muted">${log.message}</div></div></div>`).join(""); }
+      function renderCharts(){ const vehicle = getActiveVehicle(); state.charts.speed.data.labels = vehicle.speedSeries.map((_,index)=>`P${index+1}`); state.charts.speed.data.datasets[0].data = vehicle.speedSeries; state.charts.speed.update("none"); state.charts.distance.data.datasets[0].data = vehicle.distanceWeek; state.charts.distance.update("none"); state.charts.battery.data.datasets[0].data = [vehicle.battery, Math.max(0,100-vehicle.battery)]; state.charts.battery.update("none"); }
+      function renderMeta(){ const vehicle = getActiveVehicle(); elements.gpsStatusText.textContent = vehicle.gpsSignal ? `Stable (${vehicle.satellites} sats)` : "Signal Lost"; elements.lastSyncText.textContent = formatTime(state.lastServerSync); elements.followStatusText.textContent = state.followVehicle ? "Enabled" : "Disabled"; elements.simStatusPill.textContent = state.playback.running ? "Playback Mode" : "Simulation Active"; elements.voiceStatus.textContent = `Voice alerts ${state.voiceAlerts?"ON":"OFF"}`; elements.playbackStatus.textContent = state.playback.running ? "Playback running" : "Playback idle"; }
+      async function handleAction(action){
+        const vehicle = getActiveVehicle();
+        switch(action){
+          case "toggleEngine":
+            vehicle.engineOn = !vehicle.engineOn; appendVehicleLog(vehicle,"engine",`Engine turned ${vehicle.engineOn?"ON":"OFF"} remotely.`); maybeAddAlert("engine", vehicle.engineOn?"green":"orange", `${vehicle.id}: Engine ${vehicle.engineOn?"started":"stopped"} from command panel.`); break;
+          case "panic":
+            vehicle.panicActive = true; maybeAddAlert("panic","critical",`${vehicle.id}: Panic button pressed. SMS alert sent to control room.`); appendVehicleLog(vehicle,"panic","Panic button triggered. GSM SMS escalation simulated."); speakIfEnabled(`Critical panic alert for ${vehicle.id}`); break;
+          case "toggleGeofence":
+            vehicle.geofenceEnabled = !vehicle.geofenceEnabled; appendVehicleLog(vehicle,"geofence",`Geofence ${vehicle.geofenceEnabled?"enabled":"disabled"} by supervisor.`); maybeAddAlert("geofence","yellow",`${vehicle.id}: Geofence ${vehicle.geofenceEnabled?"armed":"disarmed"}.`); break;
+          case "playback":
+            startPlayback(vehicle); return;
+          case "exportCsv":
+            exportCsv(vehicle); appendVehicleLog(vehicle,"info","CSV telemetry export generated."); break;
+          case "printReport":
+            printReport(vehicle); appendVehicleLog(vehicle,"info","Printable report opened."); break;
+          case "shareLocation":
+            await shareLocation(vehicle); appendVehicleLog(vehicle,"movement","Live location share link copied to clipboard."); break;
+          case "driverLogin":
+            driverLogin(vehicle); break;
+          case "resetOdometer":
+            vehicle.lastMaintenanceDistance = vehicle.distanceKm; vehicle.distanceKm = 0; vehicle.distanceWeek = Array.from({length:7},()=>0); vehicle.maintenanceMode = false; appendVehicleLog(vehicle,"maintenance","Odometer and weekly distance counters reset."); maybeAddAlert("maintenance","green",`${vehicle.id}: Odometer reset completed.`); break;
+          case "toggleMaintenance":
+            vehicle.maintenanceMode = !vehicle.maintenanceMode; if(!vehicle.maintenanceMode){ vehicle.lastMaintenanceDistance = vehicle.distanceKm; } appendVehicleLog(vehicle,"maintenance",`Maintenance mode ${vehicle.maintenanceMode?"enabled":"disabled"}.`); maybeAddAlert("maintenance","yellow",`${vehicle.id}: Maintenance mode ${vehicle.maintenanceMode?"enabled":"closed"}.`); break;
+          case "clearAlerts":
+            state.alerts = []; vehicle.panicActive = false; appendVehicleLog(vehicle,"info","Alert queue cleared by operator."); break;
+          case "toggleVoice":
+            state.voiceAlerts = !state.voiceAlerts; appendVehicleLog(vehicle,"info",`Voice alerts ${state.voiceAlerts?"enabled":"disabled"}.`); break;
+          case "emergencyStop":
+            vehicle.engineOn = false; vehicle.speed = 0; maybeAddAlert("panic","critical",`${vehicle.id}: Emergency stop executed from dashboard.`); appendVehicleLog(vehicle,"panic","Emergency stop command issued. Vehicle immobilized."); speakIfEnabled(`Emergency stop activated for ${vehicle.id}`); break;
+          case "toggleFollow":
+            state.followVehicle = !state.followVehicle; appendVehicleLog(vehicle,"movement",`Auto-follow ${state.followVehicle?"enabled":"disabled"}.`); break;
+          case "toggleGps":
+            vehicle.gpsSignal = !vehicle.gpsSignal; if(vehicle.gpsSignal){ vehicle.satellites = randomInt(8,12); } appendVehicleLog(vehicle,"gps",`GPS signal ${vehicle.gpsSignal?"restored":"disabled"} for diagnostics.`); maybeAddAlert("gps",vehicle.gpsSignal?"green":"orange",`${vehicle.id}: GPS signal ${vehicle.gpsSignal?"restored":"lost"}.`); break;
+          default: break;
+        }
+        await persistState(); renderAll();
+      }
+      function startPlayback(vehicle){
+        if(state.playback.running){ stopPlayback(); }
+        const points = vehicle.routeHistory.slice();
+        if(points.length < 2){ maybeAddAlert("info","yellow",`${vehicle.id}: Not enough route history for playback.`); return; }
+        state.playback.running = true; state.playback.points = points; state.playback.index = 0; elements.playbackPanel.style.display = "block"; elements.playbackFrame.textContent = `1 / ${points.length}`;
+        if(state.playback.polyline){ state.map.removeLayer(state.playback.polyline); }
+        if(state.playback.marker){ state.map.removeLayer(state.playback.marker); }
+        state.playback.polyline = L.polyline([], { color:"#f59e0b", weight:4, opacity:.95, dashArray:"6 8" }).addTo(state.map);
+        state.playback.marker = L.circleMarker([points[0].lat, points[0].lng], { radius:8, color:"#f8fafc", weight:2, fillColor:"#f59e0b", fillOpacity:1 }).addTo(state.map);
+        state.playback.timer = setInterval(()=>{ if(state.playback.index >= points.length){ stopPlayback(); return; } const played = points.slice(0,state.playback.index+1).map((point)=>[point.lat,point.lng]); const current = points[state.playback.index]; state.playback.polyline.setLatLngs(played); state.playback.marker.setLatLng([current.lat,current.lng]); state.map.panTo([current.lat,current.lng], { animate:true, duration:.3 }); elements.playbackFrame.textContent = `${state.playback.index+1} / ${points.length}`; state.playback.index += 1; }, 550);
+        appendVehicleLog(vehicle,"movement","Route playback started from stored history."); renderMeta();
+      }
+      function stopPlayback(){
+        if(state.playback.timer){ clearInterval(state.playback.timer); }
+        if(state.playback.polyline){ state.map.removeLayer(state.playback.polyline); }
+        if(state.playback.marker){ state.map.removeLayer(state.playback.marker); }
+        state.playback = { running:false, points:[], index:0, polyline:null, marker:null, timer:null };
+        elements.playbackPanel.style.display = "none"; renderMeta();
+      }
+      function exportCsv(vehicle){
+        const rows = [["timestamp","vehicle_id","latitude","longitude","speed_kmh","heading_deg"], ...vehicle.routeHistory.map((point)=>[point.timestamp,vehicle.id,point.lat,point.lng,point.speed,point.heading ?? vehicle.heading])];
+        const blob = new Blob([rows.map((row)=>row.join(",")).join("\n")], { type:"text/csv;charset=utf-8;" });
+        downloadBlob(blob, `${vehicle.id}-telemetry.csv`);
+      }
+      function printReport(vehicle){
+        const reportWindow = window.open("", "_blank", "width=900,height=700");
+        if(!reportWindow){ maybeAddAlert("info","orange","Popup blocked. Unable to open printable report."); return; }
+        reportWindow.document.write(`<!DOCTYPE html><html><head><title>${vehicle.id} Report</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a}h1{margin-bottom:6px}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}.meta{margin-top:12px}</style></head><body><h1>Vehicle GPS Tracking Report</h1><div class="meta">Vehicle: ${vehicle.id}</div><div class="meta">Driver: ${vehicle.driverName || "Awaiting login"}</div><div class="meta">Coordinates: ${vehicle.lat.toFixed(6)}, ${vehicle.lng.toFixed(6)}</div><div class="meta">Speed: ${vehicle.speed} km/h</div><div class="meta">Battery: ${vehicle.battery.toFixed(1)}%</div><div class="meta">Fuel: ${vehicle.fuel.toFixed(1)}%</div><div class="meta">Distance: ${vehicle.distanceKm.toFixed(1)} km</div><table><thead><tr><th>Timestamp</th><th>Message</th></tr></thead><tbody>${vehicle.logs.slice(0,12).map((log)=>`<tr><td>${formatTime(log.timestamp)}</td><td>${log.message}</td></tr>`).join("")}</tbody></table></body></html>`);
+        reportWindow.document.close(); reportWindow.focus(); reportWindow.print();
+      }
+      async function shareLocation(vehicle){
+        const shareText = `Vehicle ${vehicle.id} live location: https://maps.google.com/?q=${vehicle.lat},${vehicle.lng}`;
+        if(navigator.clipboard && window.isSecureContext){ await navigator.clipboard.writeText(shareText); maybeAddAlert("info","green",`${vehicle.id}: Share link copied to clipboard.`); }
+        else { window.prompt("Copy live location link:", shareText); }
+      }
+      function driverLogin(vehicle){ const name = window.prompt("Enter driver name for login:", vehicle.driverName || "A. Patil"); if(name===null){ return; } vehicle.driverName = name.trim() || "A. Patil"; appendVehicleLog(vehicle,"user",`Driver login recorded for ${vehicle.driverName}.`); maybeAddAlert("info","green",`${vehicle.id}: Driver ${vehicle.driverName} authenticated.`); }
+      function maybeAddAlert(type,color,message){
+        const normalizedType = type === "overspeed" ? "speed" : (type in icons ? type : "info"), duplicate = state.alerts.find((alert)=>alert.message===message);
+        if(duplicate){ return; }
+        const alert = { id:`${Date.now()}-${Math.random().toString(16).slice(2)}`, type, color, icon:icons[normalizedType]||icons.info, message, timestamp:new Date().toISOString() };
+        state.alerts.unshift(alert); state.alerts = state.alerts.slice(0,12); if(state.voiceAlerts){ speakIfEnabled(message); }
+        setTimeout(()=>{ state.alerts = state.alerts.filter((item)=>item.id!==alert.id); renderAlerts(); renderSidebar(); }, 12000);
+      }
+      function appendVehicleLog(vehicle,type,message){
+        const latest = vehicle.logs[0];
+        if(latest && latest.message===message && new Date(latest.timestamp).getTime() > Date.now()-15000){ return; }
+        vehicle.logs.unshift({ id:`${vehicle.id}-${Date.now()}-${Math.random().toString(16).slice(2)}`, type, message, timestamp:new Date().toISOString() });
+        vehicle.logs = vehicle.logs.slice(0,MAX_LOG_ENTRIES);
+      }
+      async function persistState(){ state.lastServerSync = new Date().toISOString(); await fakeApi.save({ fleet:state.fleet, activeVehicleId:state.activeVehicleId, followVehicle:state.followVehicle, voiceAlerts:state.voiceAlerts, lastServerSync:state.lastServerSync }); }
+      function getActiveVehicle(){ return state.fleet.find((vehicle)=>vehicle.id===state.activeVehicleId) || state.fleet[0]; }
+      function computeNextPosition(lat,lng,headingDeg,distanceKm){ const distanceDegrees = distanceKm/111, radians = headingDeg * (Math.PI/180); return { lat:lat + distanceDegrees*Math.cos(radians), lng:lng + (distanceDegrees*Math.sin(radians))/Math.cos(lat*Math.PI/180) }; }
+      function haversineKm(lat1,lon1,lat2,lon2){ const toRad = (v)=>v*Math.PI/180, dLat=toRad(lat2-lat1), dLon=toRad(lon2-lon1), a=Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2; return 6371*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a)); }
+      function speakIfEnabled(message){ if(!state.voiceAlerts || !("speechSynthesis" in window)){ return; } const utterance = new SpeechSynthesisUtterance(message); utterance.rate=1; utterance.pitch=1; window.speechSynthesis.cancel(); window.speechSynthesis.speak(utterance); }
+      function downloadBlob(blob,filename){ const url = URL.createObjectURL(blob), anchor = document.createElement("a"); anchor.href = url; anchor.download = filename; document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url); }
+      function delay(ms){ return new Promise((resolve)=>setTimeout(resolve, ms)); }
+      function randomInt(min,max){ return Math.floor(Math.random()*(max-min+1)) + min; }
+      function clamp(value,min,max){ return Math.min(Math.max(value,min), max); }
+      function normalizeHeading(value){ let normalized = value % 360; if(normalized < 0){ normalized += 360; } return normalized; }
+      function formatTime(timestamp){ if(!timestamp){ return "--"; } return new Date(timestamp).toLocaleString("en-IN",{ day:"2-digit", month:"short", hour:"2-digit", minute:"2-digit", second:"2-digit" }); }
+      function capitalize(value){ return value.charAt(0).toUpperCase() + value.slice(1); }
+      window.addEventListener("beforeunload",()=>{ if(state.simulationTimer){ clearInterval(state.simulationTimer); } if(state.playback.timer){ clearInterval(state.playback.timer); } });
+    })();
+  </script>
+</body>
+</html>
